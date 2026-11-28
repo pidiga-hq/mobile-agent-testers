@@ -9,6 +9,7 @@ set -euo pipefail
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8   # CocoaPods fails without a UTF-8 locale
 MOBILE=${MOBILE_DIR:-$HOME/Projects/claude/pidiga-hq/pidiga-mobile}
 BUILDS=pidiga-hq/mobile-test-builds
+HERE=$(cd "$(dirname "$0")" && pwd)
 TAG=${1:-build-$(date +%Y%m%d-%H%M)}
 : "${QA_LOGIN_EMAIL:?set QA_LOGIN_EMAIL to the test seller e-mail}"
 WORK=$(mktemp -d); WT="$WORK/pidiga-mobile"; OUT="$WORK/out"; mkdir -p "$OUT"
@@ -39,7 +40,7 @@ tar czf "$OUT/app-ios-sim.tgz" -C "$(dirname "$APP")" "$(basename "$APP")"
 echo "== Secret scan of the bundles"
 mkdir -p "$WORK/scan"; unzip -qo "$OUT/app-android.apk" 'assets/*' -d "$WORK/scan/android"
 cp -R "$APP" "$WORK/scan/ios.app"
-python3 "$(dirname "$0")/scan_secrets.py" "$WORK/scan"
+python3 -I "$HERE/scan_secrets.py" "$WORK/scan"
 
 gh release create "$TAG" -R "$BUILDS" --title "$TAG" --notes "pidiga-mobile main @ $SHA (QA login enabled)" \
   "$OUT/app-android.apk" "$OUT/app-ios-sim.tgz"
