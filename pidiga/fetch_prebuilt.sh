@@ -11,7 +11,14 @@ set -euo pipefail
 : "${PREBUILT_TOKEN:?PREBUILT_TOKEN secret is not set}"
 REPO=pidiga-hq/mobile-test-builds
 TAG=${PREBUILT_TAG:-}
-dl() { GH_TOKEN="$PREBUILT_TOKEN" gh release download ${TAG:+"$TAG"} -R "$REPO" -p "$1" -O "$2" --clobber; }
+why() {  # status codes only, into the encrypted build log
+  for path in user "repos/$REPO" "repos/$REPO/releases/latest"; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PREBUILT_TOKEN" "https://api.github.com/$path")
+    echo "access check: $path -> HTTP $code"
+  done
+  echo "401 = token invalid; 404 on repos/... = token lacks access (resource owner must be pidiga-hq, repo selected, org approval granted)"
+}
+dl() { GH_TOKEN="$PREBUILT_TOKEN" gh release download ${TAG:+"$TAG"} -R "$REPO" -p "$1" -O "$2" --clobber || { why; return 1; }; }
 case "${1:-}" in
   android) dl 'app-android.apk' prebuilt.apk ;;
   ios)
