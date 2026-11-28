@@ -6,8 +6,11 @@ is missing, test only the sign-in and onboarding screens and never submit a phon
 number, e-mail or code.
 
 ## Sign-in
-- On the sign-in screen open "Other ways", then sign in with e-mail and password using
-  the details from `briefs/private.md`. Never use WhatsApp/phone sign-in, Google or Apple.
+- Choose e-mail sign-in ("Continue with Email" or "Other ways", then e-mail). Never use the
+  WhatsApp/phone code, Google or Apple.
+- Type the test e-mail from `briefs/private.md` and tap "Send login code". For this test account
+  no e-mail is sent: that is expected and allowed.
+- In the 6 code boxes, type the test password from `briefs/private.md` (6 digits). It signs you in.
 - Never write the password into report.md or findings.json. Refer to it as "the test password".
 
 ## Hard limits (this is a live system)
