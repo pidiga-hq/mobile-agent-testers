@@ -6,6 +6,7 @@
 #   QA_LOGIN_EMAIL: the prod test seller allowed to sign in with its numeric password in the
 #   code boxes (pidiga-mobile lib/auth-context.tsx). Baked into test builds only; never commit it.
 set -euo pipefail
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8   # CocoaPods fails without a UTF-8 locale
 MOBILE=${MOBILE_DIR:-$HOME/Projects/claude/pidiga-hq/pidiga-mobile}
 BUILDS=pidiga-hq/mobile-test-builds
 TAG=${1:-build-$(date +%Y%m%d-%H%M)}
