@@ -12,7 +12,7 @@ PATTERNS = {
     "GitHub token": rb"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}",
     "Slack token": rb"xox[abpr]-[A-Za-z0-9-]{10,}",
     "Meta token": rb"EAA[A-Za-z0-9]{60,}",
-    "service_role text": b"service" + b"_role",   # split so this file does not match itself
+    "Supabase service key name": b"service" + b"_role",   # split so this file does not match itself
 }
 JWT = re.compile(rb"eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}")
 bad = []
