@@ -4,8 +4,8 @@ Public repo so GitHub's runners are free. Nothing private lives here.
 
 | What | Where | Visibility |
 |---|---|---|
-| Test builds (APK, Simulator .app) | release assets in `pidiga-hq/mobile-test-builds` | private |
-| Read-only token for those builds | secret `PREBUILT_TOKEN` | secret |
+| Test builds (APK, Simulator .app) | `builds` branch of `pidiga-hq/mobile-test-builds` (latest only) | private |
+| Read-only deploy key for that repo | secret `PREBUILT_DEPLOY_KEY` | secret |
 | Test seller sign-in | secret `PRIVATE_BRIEF`, written to `briefs/private.md` at run time (gitignored) | secret |
 | Claude access | secret `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) | secret |
 | Artifact passphrase | secret `ARTIFACT_PASSPHRASE` | secret |
@@ -21,7 +21,7 @@ gh workflow run agent-testers.yml -R pidiga-hq/mobile-agent-testers   # 2 Androi
 gh workflow run agent-testers.yml -R pidiga-hq/mobile-agent-testers -f android_personas=anna -f ios_personas=none
 bash scripts/collect.sh <run id>   # decrypts into runs/<id>/ (gitignored)
 ```
-Pin a build: repo variable `PREBUILT_TAG` (empty = latest release).
+Other branch: repo variable `PREBUILT_REF` (default `builds`).
 
 ## New build
-`QA_LOGIN_EMAIL=<test seller e-mail> bash pidiga/publish_build.sh <tag>` from pidiga-mobile main (builds both, uploads to the private repo).
+`QA_LOGIN_EMAIL=<test seller e-mail> bash pidiga/publish_build.sh <tag>` from pidiga-mobile main (builds both, scans, force-pushes the private repo's `builds` branch).
