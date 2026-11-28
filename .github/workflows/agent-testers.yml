@@ -161,8 +161,8 @@ jobs:
           BUILD_COMMAND: ${{ inputs.android_build }}
           BUILD_ARGS: ${{ inputs.build_args }}
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
-          PREBUILT_TOKEN: ${{ secrets.PREBUILT_TOKEN }}   # read-only PAT for the private builds repo
-          PREBUILT_TAG: ${{ vars.PREBUILT_TAG }}
+          PREBUILT_DEPLOY_KEY: ${{ secrets.PREBUILT_DEPLOY_KEY }}   # read-only deploy key, private builds repo
+          PREBUILT_REF: ${{ vars.PREBUILT_REF }}
           ARTIFACT: ${{ inputs.apk_path }}
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell
         run: bash scripts/build/android.sh "$APP_DIR" "$FRAMEWORK"
@@ -226,8 +226,8 @@ jobs:
           BUILD_COMMAND: ${{ inputs.ios_build }}
           BUILD_ARGS: ${{ inputs.build_args }}
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
-          PREBUILT_TOKEN: ${{ secrets.PREBUILT_TOKEN }}   # read-only PAT for the private builds repo
-          PREBUILT_TAG: ${{ vars.PREBUILT_TAG }}
+          PREBUILT_DEPLOY_KEY: ${{ secrets.PREBUILT_DEPLOY_KEY }}   # read-only deploy key, private builds repo
+          PREBUILT_REF: ${{ vars.PREBUILT_REF }}
           ARTIFACT: ${{ inputs.ios_app_path }}
           IOS_SCHEME: ${{ vars.IOS_SCHEME }}   # optional repo variable, for projects with several schemes
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell

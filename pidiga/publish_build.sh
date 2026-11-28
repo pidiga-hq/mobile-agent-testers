@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Pidiga test binaries from pidiga-mobile origin/main on this Mac and uploads them as a
-# release of the PRIVATE repo pidiga-hq/mobile-test-builds (what fetch_prebuilt.sh downloads).
+# "builds" branch of the PRIVATE repo pidiga-hq/mobile-test-builds (what fetch_prebuilt.sh downloads).
 # Usage: QA_LOGIN_EMAIL=<test seller e-mail> bash pidiga/publish_build.sh [tag]
 #   Needs Xcode, CocoaPods, Android SDK, JDK 17, Node.
 #   QA_LOGIN_EMAIL: the prod test seller allowed to sign in with its numeric password in the
@@ -42,6 +42,5 @@ mkdir -p "$WORK/scan"; unzip -qo "$OUT/app-android.apk" 'assets/*' -d "$WORK/sca
 cp -R "$APP" "$WORK/scan/ios.app"
 python3 -I "$HERE/scan_secrets.py" "$WORK/scan"
 
-gh release create "$TAG" -R "$BUILDS" --title "$TAG" --notes "pidiga-mobile main @ $SHA (QA login enabled)" \
-  "$OUT/app-android.apk" "$OUT/app-ios-sim.tgz"
-echo "Published $TAG to $BUILDS"
+bash "$HERE/push_builds.sh" "$OUT/app-android.apk" "$OUT/app-ios-sim.tgz" "$TAG: pidiga-mobile main @ $SHA (QA login enabled)"
+echo "Published $TAG to $BUILDS (builds branch)"

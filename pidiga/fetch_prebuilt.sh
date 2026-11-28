@@ -1,29 +1,34 @@
 #!/usr/bin/env bash
-# Downloads a prebuilt test build of the app from the PRIVATE builds repo, so the app's
-# source is never checked out on this public repo's runners.
+# Downloads a prebuilt test build of the app from the PRIVATE builds repo over SSH with a
+# read-only deploy key, so the app's source is never checked out on this public repo's runners.
 # Usage (as android_build / ios_build, runs inside app_dir):
 #   bash "$GITHUB_WORKSPACE/pidiga/fetch_prebuilt.sh" android   -> prebuilt.apk
 #   bash "$GITHUB_WORKSPACE/pidiga/fetch_prebuilt.sh" ios       -> prebuilt.app
-# Env: PREBUILT_TOKEN (secret: fine-grained PAT, Contents read-only on the builds repo only)
-#      PREBUILT_TAG   (optional repo variable; empty = latest release)
+# Env: PREBUILT_DEPLOY_KEY (secret: private half of the read-only deploy key on the builds repo)
+#      PREBUILT_REF        (optional repo variable: branch to fetch, default "builds")
 # Output goes to the encrypted build log only (the caller redirects it).
 set -euo pipefail
-: "${PREBUILT_TOKEN:?PREBUILT_TOKEN secret is not set}"
+: "${PREBUILT_DEPLOY_KEY:?PREBUILT_DEPLOY_KEY secret is not set}"
 REPO=pidiga-hq/mobile-test-builds
-TAG=${PREBUILT_TAG:-}
-why() {  # status codes only, into the encrypted build log
-  for path in user "repos/$REPO" "repos/$REPO/releases/latest"; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PREBUILT_TOKEN" "https://api.github.com/$path")
-    echo "access check: $path -> HTTP $code"
-  done
-  echo "401 = token invalid; 404 on repos/... = token lacks access (resource owner must be pidiga-hq, repo selected, org approval granted)"
-}
-dl() { GH_TOKEN="$PREBUILT_TOKEN" gh release download ${TAG:+"$TAG"} -R "$REPO" -p "$1" -O "$2" --clobber || { why; return 1; }; }
+REF=${PREBUILT_REF:-builds}
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+printf '%s\n' "$PREBUILT_DEPLOY_KEY" > "$TMP/key"; chmod 600 "$TMP/key"
+# GitHub's published host key (api.github.com/meta), pinned: no trust-on-first-use
+echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$TMP/known_hosts"
+export GIT_SSH_COMMAND="ssh -i $TMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$TMP/known_hosts -o StrictHostKeyChecking=yes"
+git clone -q --depth 1 --branch "$REF" "git@github.com:$REPO.git" "$TMP/b"
+cat "$TMP/b/BUILD.txt"
 case "${1:-}" in
-  android) dl 'app-android.apk' prebuilt.apk ;;
+  android)
+    cat "$TMP/b"/app-android.apk.part-* > prebuilt.apk
+    want=$(awk '$2=="app-android.apk"{print $1}' "$TMP/b/SHA256SUMS")
+    got=$(sha256sum prebuilt.apk | cut -d' ' -f1)
+    [ "$want" = "$got" ] || { echo "APK checksum mismatch"; exit 1; } ;;
   ios)
-    dl 'app-ios-sim.tgz' prebuilt-ios.tgz
-    rm -rf prebuilt-x prebuilt.app && mkdir prebuilt-x && tar xzf prebuilt-ios.tgz -C prebuilt-x
+    want=$(awk '$2=="app-ios-sim.tgz"{print $1}' "$TMP/b/SHA256SUMS")
+    got=$(sha256sum "$TMP/b/app-ios-sim.tgz" | cut -d' ' -f1)
+    [ "$want" = "$got" ] || { echo "iOS checksum mismatch"; exit 1; }
+    rm -rf prebuilt-x prebuilt.app && mkdir prebuilt-x && tar xzf "$TMP/b/app-ios-sim.tgz" -C prebuilt-x
     APP=$(find prebuilt-x -maxdepth 2 -name '*.app' -type d | head -1)
     [ -n "$APP" ] || { echo "no .app in app-ios-sim.tgz"; exit 1; }
     mv "$APP" prebuilt.app ;;
