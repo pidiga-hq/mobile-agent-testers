@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Builds Pidiga test binaries from pidiga-mobile origin/main on this Mac and uploads them as a
+# release of the PRIVATE repo pidiga-hq/mobile-test-builds (what fetch_prebuilt.sh downloads).
+# Usage: bash pidiga/publish_build.sh [tag]     Needs Xcode, CocoaPods, Android SDK, JDK 17, Node.
+set -euo pipefail
+MOBILE=${MOBILE_DIR:-$HOME/Projects/claude/pidiga-hq/pidiga-mobile}
+BUILDS=pidiga-hq/mobile-test-builds
+TAG=${1:-build-$(date +%Y%m%d-%H%M)}
+WORK=$(mktemp -d); WT="$WORK/pidiga-mobile"; OUT="$WORK/out"; mkdir -p "$OUT"
+git -C "$MOBILE" fetch -q origin main
+git -C "$MOBILE" worktree add -q --detach "$WT" origin/main
+trap 'git -C "$MOBILE" worktree remove --force "$WT" >/dev/null 2>&1 || true' EXIT
+SHA=$(git -C "$WT" rev-parse --short HEAD); echo "pidiga-mobile main @ $SHA -> $TAG"
+# Client-side values only (EXPO_PUBLIC_*): they are inlined into the JS bundle, as in the store app
+cp "$MOBILE/.env.local" "$WT/.env.local"
+cd "$WT"
+npm ci --silent
+CI=1 npx expo prebuild --clean --no-install >/dev/null
+
+echo "== Android (release, debug-signed)"
+(cd android && ./gradlew -q assembleRelease)
+cp android/app/build/outputs/apk/release/app-release.apk "$OUT/app-android.apk"
+
+echo "== iOS Simulator (release, unsigned, arm64)"
+(cd ios && pod install --silent)
+WS=$(ls -d ios/*.xcworkspace | head -1); SCHEME=$(basename "$WS" .xcworkspace)
+xcodebuild -quiet -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath "$WORK/dd" \
+  EXCLUDED_ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
+APP=$(find "$WORK/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
+tar czf "$OUT/app-ios-sim.tgz" -C "$(dirname "$APP")" "$(basename "$APP")"
+
+echo "== Secret scan of the bundles"
+mkdir -p "$WORK/scan"; unzip -qo "$OUT/app-android.apk" 'assets/*' -d "$WORK/scan/android"
+cp -R "$APP" "$WORK/scan/ios.app"
+python3 "$(dirname "$0")/scan_secrets.py" "$WORK/scan"
+
+gh release create "$TAG" -R "$BUILDS" --title "$TAG" --notes "pidiga-mobile main @ $SHA" \
+  "$OUT/app-android.apk" "$OUT/app-ios-sim.tgz"
+echo "Published $TAG to $BUILDS"
