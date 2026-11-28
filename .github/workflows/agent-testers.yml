@@ -30,17 +30,17 @@ on:
         description: auto, flutter, expo, react-native, capacitor, nativescript, kmp, native or maui
         default: auto
       android_build:
-        description: "Custom Android build command or prebuilt download (optional, then set apk_path)"
-        default: ""
+        description: "Custom Android build command or prebuilt download (optional, then set apk_path). Default: latest prebuilt APK from the private builds repo"
+        default: 'bash "$GITHUB_WORKSPACE/pidiga/fetch_prebuilt.sh" android'
       apk_path:
         description: Path of the .apk produced by android_build
-        default: ""
+        default: prebuilt.apk
       ios_build:
-        description: "Custom iOS build command or prebuilt download (optional, then set ios_app_path)"
-        default: ""
+        description: "Custom iOS build command or prebuilt download (optional, then set ios_app_path). Default: latest prebuilt Simulator .app from the private builds repo"
+        default: 'bash "$GITHUB_WORKSPACE/pidiga/fetch_prebuilt.sh" ios'
       ios_app_path:
         description: Path of the Simulator .app produced by ios_build
-        default: ""
+        default: prebuilt.app
       build_args:
         description: "Extra arguments for the automatic build, both platforms: --dart-define=API_URL=https://... for Flutter, Gradle and xcodebuild arguments for the others. Public on a public repo: put keys in the BUILD_ARGS secret"
         default: ""
@@ -52,7 +52,7 @@ on:
         default: ""
       brief:
         description: Agent brief file
-        default: AGENT_BRIEF.md
+        default: briefs/pidiga.md
       bug_report:
         description: "Bug to reproduce instead of exploring: an issue (owner/repo#123 or its URL) or the steps as text. Agents follow it: read it first"
         default: ""
@@ -64,7 +64,7 @@ on:
         default: ""
       block_hosts:
         description: Hosts the app must not reach during tests (analytics, ads), space-separated
-        default: "app.posthog.com eu.i.posthog.com us.i.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com"
+        default: "app.posthog.com eu.i.posthog.com us.i.posthog.com graph.facebook.com api.mixpanel.com api2.amplitude.com api.razorpay.com checkout.razorpay.com"
       record_video:
         description: Record each phone's screen (encrypted with the results)
         type: boolean
@@ -161,6 +161,8 @@ jobs:
           BUILD_COMMAND: ${{ inputs.android_build }}
           BUILD_ARGS: ${{ inputs.build_args }}
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
+          PREBUILT_TOKEN: ${{ secrets.PREBUILT_TOKEN }}   # read-only PAT for the private builds repo
+          PREBUILT_TAG: ${{ vars.PREBUILT_TAG }}
           ARTIFACT: ${{ inputs.apk_path }}
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell
         run: bash scripts/build/android.sh "$APP_DIR" "$FRAMEWORK"
@@ -224,6 +226,8 @@ jobs:
           BUILD_COMMAND: ${{ inputs.ios_build }}
           BUILD_ARGS: ${{ inputs.build_args }}
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
+          PREBUILT_TOKEN: ${{ secrets.PREBUILT_TOKEN }}   # read-only PAT for the private builds repo
+          PREBUILT_TAG: ${{ vars.PREBUILT_TAG }}
           ARTIFACT: ${{ inputs.ios_app_path }}
           IOS_SCHEME: ${{ vars.IOS_SCHEME }}   # optional repo variable, for projects with several schemes
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell
@@ -322,6 +326,10 @@ jobs:
           sudo iptables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
+      - name: Private brief (test login, from secret, never printed)
+        env: { PRIVATE_BRIEF: "${{ secrets.PRIVATE_BRIEF }}" }
+        run: |
+          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No PRIVATE_BRIEF secret"; fi
       - name: Emulator + agent
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -452,6 +460,10 @@ jobs:
           GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
         run: bash scripts/bug_report.sh
 
+      - name: Private brief (test login, from secret, never printed)
+        env: { PRIVATE_BRIEF: "${{ secrets.PRIVATE_BRIEF }}" }
+        run: |
+          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No PRIVATE_BRIEF secret"; fi
       - name: Agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
