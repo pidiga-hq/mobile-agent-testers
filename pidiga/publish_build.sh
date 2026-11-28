@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Builds Pidiga test binaries from pidiga-mobile origin/main on this Mac and uploads them as a
 # release of the PRIVATE repo pidiga-hq/mobile-test-builds (what fetch_prebuilt.sh downloads).
-# Usage: bash pidiga/publish_build.sh [tag]     Needs Xcode, CocoaPods, Android SDK, JDK 17, Node.
+# Usage: QA_LOGIN_EMAIL=<test seller e-mail> bash pidiga/publish_build.sh [tag]
+#   Needs Xcode, CocoaPods, Android SDK, JDK 17, Node.
+#   QA_LOGIN_EMAIL: the prod test seller allowed to sign in with its numeric password in the
+#   code boxes (pidiga-mobile lib/auth-context.tsx). Baked into test builds only; never commit it.
 set -euo pipefail
 MOBILE=${MOBILE_DIR:-$HOME/Projects/claude/pidiga-hq/pidiga-mobile}
 BUILDS=pidiga-hq/mobile-test-builds
 TAG=${1:-build-$(date +%Y%m%d-%H%M)}
+: "${QA_LOGIN_EMAIL:?set QA_LOGIN_EMAIL to the test seller e-mail}"
 WORK=$(mktemp -d); WT="$WORK/pidiga-mobile"; OUT="$WORK/out"; mkdir -p "$OUT"
 git -C "$MOBILE" fetch -q origin main
 git -C "$MOBILE" worktree add -q --detach "$WT" origin/main
@@ -13,6 +17,7 @@ trap 'git -C "$MOBILE" worktree remove --force "$WT" >/dev/null 2>&1 || true' EX
 SHA=$(git -C "$WT" rev-parse --short HEAD); echo "pidiga-mobile main @ $SHA -> $TAG"
 # Client-side values only (EXPO_PUBLIC_*): they are inlined into the JS bundle, as in the store app
 cp "$MOBILE/.env.local" "$WT/.env.local"
+printf '\nEXPO_PUBLIC_QA_LOGIN_EMAIL=%s\n' "$QA_LOGIN_EMAIL" >> "$WT/.env.local"
 cd "$WT"
 npm ci --silent
 CI=1 npx expo prebuild --clean --no-install >/dev/null
@@ -35,6 +40,6 @@ mkdir -p "$WORK/scan"; unzip -qo "$OUT/app-android.apk" 'assets/*' -d "$WORK/sca
 cp -R "$APP" "$WORK/scan/ios.app"
 python3 "$(dirname "$0")/scan_secrets.py" "$WORK/scan"
 
-gh release create "$TAG" -R "$BUILDS" --title "$TAG" --notes "pidiga-mobile main @ $SHA" \
+gh release create "$TAG" -R "$BUILDS" --title "$TAG" --notes "pidiga-mobile main @ $SHA (QA login enabled)" \
   "$OUT/app-android.apk" "$OUT/app-ios-sim.tgz"
 echo "Published $TAG to $BUILDS"

@@ -24,4 +24,4 @@ bash scripts/collect.sh <run id>   # decrypts into runs/<id>/ (gitignored)
 Pin a build: repo variable `PREBUILT_TAG` (empty = latest release).
 
 ## New build
-`bash pidiga/publish_build.sh <tag>` from pidiga-mobile main (builds both, uploads to the private repo).
+`QA_LOGIN_EMAIL=<test seller e-mail> bash pidiga/publish_build.sh <tag>` from pidiga-mobile main (builds both, uploads to the private repo).
