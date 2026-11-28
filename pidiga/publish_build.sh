@@ -28,12 +28,15 @@ echo "== Android (release, debug-signed)"
 (cd android && ./gradlew -q assembleRelease)
 cp android/app/build/outputs/apk/release/app-release.apk "$OUT/app-android.apk"
 
-echo "== iOS Simulator (release, unsigned, arm64)"
+echo "== iOS Simulator (release, ad-hoc signed, arm64)"
 (cd ios && pod install --silent)
 WS=$(ls -d ios/*.xcworkspace | head -1); SCHEME=$(basename "$WS" .xcworkspace)
 xcodebuild -quiet -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$WORK/dd" \
-  EXCLUDED_ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build
+  EXCLUDED_ARCHS=x86_64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES CODE_SIGNING_ALLOWED=YES \
+  CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build
+# "Sign to Run Locally": unsigned Simulator apps get no keychain (expo-secure-store fails and
+# the app hangs on its splash). Ad-hoc signing by Xcode embeds the simulated entitlements.
 APP=$(find "$WORK/dd/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
 tar czf "$OUT/app-ios-sim.tgz" -C "$(dirname "$APP")" "$(basename "$APP")"
 
