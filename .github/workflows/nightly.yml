@@ -1,0 +1,34 @@
+# Nightly Pidiga QA: every suite marked nightly, on a fresh build of pidiga-mobile main, 03:00 IST.
+# It only starts agent-testers.yml (so its inputs keep their defaults); the report goes to Slack.
+# Also re-enables itself monthly: GitHub turns schedules off after 60 days without commits.
+name: Nightly QA
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 21:30 UTC = 03:00 IST
+    - cron: "0 6 1 * *"     # monthly keep-alive
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep the schedule enabled
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/nightly.yml/enable" >/dev/null && echo enabled
+      - name: Start the nightly suites
+        if: github.event.schedule != '0 6 1 * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID: ${{ vars.NIGHTLY_ANDROID_PERSONAS }}
+          IOS: ${{ vars.NIGHTLY_IOS_PERSONAS }}
+          SUITES: ${{ vars.NIGHTLY_SUITES || 'nightly' }}
+        run: |
+          gh workflow run agent-testers.yml -R "${{ github.repository }}" \
+            -f suites="$SUITES" -f app_ref=main \
+            -f android_personas="${ANDROID:-}" -f ios_personas="${IOS:-}"
+          echo "Started agent-testers: suites=$SUITES, pidiga-mobile main"

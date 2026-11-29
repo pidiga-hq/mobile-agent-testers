@@ -14,11 +14,11 @@ on:
       ios_personas:
         description: iOS personas from personas.json (comma-separated, all = every iOS persona, none = skip iOS)
         default: "clara,jonas"
-      web_personas:
-        description: Web personas from personas.json, a phone's browser on web_url (comma-separated, all = every web persona, none = skip the web)
-        default: "none"
-      web_url:
-        description: "Address of the site or web app for the web personas (https://...)"
+      suites:
+        description: "Pidiga test suites (suites/*.md): comma-separated ids, nightly, or all. Empty = classic persona run on the shared test seller. Each job gets its own reset test account"
+        default: ""
+      app_ref:
+        description: "Build pidiga-mobile at this branch, tag or SHA on the runners (e.g. main, a feature branch). Empty = the Mac-built prebuilt"
         default: ""
       app_dir:
         description: App folder (where package.json is)
@@ -89,6 +89,9 @@ on:
         description: "With replay_traces, uses your model credit: when a trace does not replay as recorded, at most this many proposals of the agent for the step, each checked by ecr repair (docs/replay.md). Add ', public' to print the proposals (open-source apps only)"
         default: ""
 
+# One run at a time: suite jobs share the pool of test accounts (reset at the start of a run)
+concurrency: { group: qa-pool, cancel-in-progress: false }
+
 permissions:
   contents: read
   actions: read
@@ -98,8 +101,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      android: ${{ steps.m.outputs.android }}
-      ios: ${{ steps.m.outputs.ios }}
+      android: ${{ steps.s.outputs.android || steps.m.outputs.android }}
+      ios: ${{ steps.s.outputs.ios || steps.m.outputs.ios }}
       web: ${{ steps.m.outputs.web }}
     steps:
       - uses: actions/checkout@v4
@@ -117,13 +120,32 @@ jobs:
         env:
           A: ${{ inputs.android_personas }}
           I: ${{ inputs.ios_personas }}
-          W: ${{ inputs.web_personas }}
-          U: ${{ inputs.web_url }}
+          W: none
+          U: ""
         run: |
           { PERSONAS="$A" PLATFORM=android python3 scripts/matrix.py
             PERSONAS="$I" PLATFORM=ios python3 scripts/matrix.py
             PERSONAS="$W" PLATFORM=web python3 scripts/matrix.py; } >> "$GITHUB_OUTPUT"
           case "$(printf '%s' "$W" | tr -d ' ,')" in ""|none) ;; *) case "$U" in https://*|http://*) ;; *) echo "::error::web_personas needs web_url (https://...)"; exit 1 ;; esac ;; esac
+
+      - id: s
+        name: Suite matrix (one test account per job)
+        if: inputs.suites != ''
+        env:
+          SUITES: ${{ inputs.suites }}
+          ANDROID_PERSONAS: ${{ inputs.android_personas }}
+          IOS_PERSONAS: ${{ inputs.ios_personas }}
+        run: |
+          python3 pidiga/suite_matrix.py > "$RUNNER_TEMP/m.txt"
+          cat "$RUNNER_TEMP/m.txt" >> "$GITHUB_OUTPUT"
+          grep '^jobs=' "$RUNNER_TEMP/m.txt"
+      - name: Reset the test accounts
+        if: inputs.suites != ''
+        env:
+          QA_RESET_URL: ${{ secrets.QA_RESET_URL }}
+          QA_RESET_TOKEN: ${{ secrets.QA_RESET_TOKEN }}
+          SLOTS: ${{ steps.s.outputs.slots }}
+        run: bash pidiga/reset_pool.sh
 
   build-android:
     needs: plan
@@ -163,6 +185,10 @@ jobs:
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
           PREBUILT_DEPLOY_KEY: ${{ secrets.PREBUILT_DEPLOY_KEY }}   # read-only deploy key, private builds repo
           PREBUILT_REF: ${{ vars.PREBUILT_REF }}
+          APP_REF: ${{ inputs.app_ref }}   # set: build pidiga-mobile on the runner (pidiga/cloud_build.sh)
+          MOBILE_DEPLOY_KEY: ${{ inputs.app_ref != '' && secrets.MOBILE_DEPLOY_KEY || '' }}
+          MOBILE_ENV: ${{ inputs.app_ref != '' && secrets.MOBILE_ENV || '' }}
+          QA_LOGIN_EMAILS: ${{ inputs.app_ref != '' && secrets.QA_LOGIN_EMAILS || '' }}
           ARTIFACT: ${{ inputs.apk_path }}
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell
         run: bash scripts/build/android.sh "$APP_DIR" "$FRAMEWORK"
@@ -228,6 +254,10 @@ jobs:
           BUILD_ARGS_SECRET: ${{ secrets.BUILD_ARGS }}
           PREBUILT_DEPLOY_KEY: ${{ secrets.PREBUILT_DEPLOY_KEY }}   # read-only deploy key, private builds repo
           PREBUILT_REF: ${{ vars.PREBUILT_REF }}
+          APP_REF: ${{ inputs.app_ref }}   # set: build pidiga-mobile on the runner (pidiga/cloud_build.sh)
+          MOBILE_DEPLOY_KEY: ${{ inputs.app_ref != '' && secrets.MOBILE_DEPLOY_KEY || '' }}
+          MOBILE_ENV: ${{ inputs.app_ref != '' && secrets.MOBILE_ENV || '' }}
+          QA_LOGIN_EMAILS: ${{ inputs.app_ref != '' && secrets.QA_LOGIN_EMAILS || '' }}
           ARTIFACT: ${{ inputs.ios_app_path }}
           IOS_SCHEME: ${{ vars.IOS_SCHEME }}   # optional repo variable, for projects with several schemes
           FRAMEWORK: ${{ inputs.framework }}   # through env, like the others: ${{ }} in run: is shell
@@ -326,10 +356,14 @@ jobs:
           sudo iptables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
+      - name: Suite brief
+        if: matrix.suite != ''
+        env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
+        run: python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
-        env: { PRIVATE_BRIEF: "${{ secrets.PRIVATE_BRIEF }}" }
+        env: { PRIVATE_BRIEF: "${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}" }
         run: |
-          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No PRIVATE_BRIEF secret"; fi
+          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No private brief secret"; fi
       - name: Emulator + agent
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -345,8 +379,8 @@ jobs:
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
-          MODEL: ${{ inputs.model }}
+          BRIEF: ${{ matrix.suite != '' && 'briefs/run.md' || (inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief) }}
+          MODEL: ${{ matrix.model || inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY || '' }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
@@ -383,10 +417,10 @@ jobs:
         run: git checkout -- scripts results_public.pem
       - name: Encrypt results
         if: always()
-        run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
+        run: bash scripts/encrypt_results.sh "${{ matrix.run_id || matrix.persona }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+        with: { name: "results-${{ matrix.run_id || matrix.persona }}", path: results.enc/, retention-days: 14 }
 
   ios:
     needs: [plan, build-ios]
@@ -460,10 +494,14 @@ jobs:
           GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
         run: bash scripts/bug_report.sh
 
+      - name: Suite brief
+        if: matrix.suite != ''
+        env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
+        run: python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
-        env: { PRIVATE_BRIEF: "${{ secrets.PRIVATE_BRIEF }}" }
+        env: { PRIVATE_BRIEF: "${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}" }
         run: |
-          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No PRIVATE_BRIEF secret"; fi
+          if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No private brief secret"; fi
       - name: Agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -477,8 +515,8 @@ jobs:
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           APP_ID: ${{ inputs.app_id }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
-          MODEL: ${{ inputs.model }}
+          BRIEF: ${{ matrix.suite != '' && 'briefs/run.md' || (inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief) }}
+          MODEL: ${{ matrix.model || inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
@@ -492,10 +530,10 @@ jobs:
         run: git checkout -- scripts results_public.pem
       - name: Encrypt results
         if: always()
-        run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
+        run: bash scripts/encrypt_results.sh "${{ matrix.run_id || matrix.persona }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+        with: { name: "results-${{ matrix.run_id || matrix.persona }}", path: results.enc/, retention-days: 14 }
 
   web:
     needs: plan
@@ -549,8 +587,8 @@ jobs:
           LOCALE: ${{ matrix.locale }}
           GEO: ${{ matrix.geo }}
           WEB_URL: ${{ inputs.web_url }}
-          BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
-          MODEL: ${{ inputs.model }}
+          BRIEF: ${{ matrix.suite != '' && 'briefs/run.md' || (inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief) }}
+          MODEL: ${{ matrix.model || inputs.model }}
           LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
@@ -564,7 +602,39 @@ jobs:
         run: git checkout -- scripts results_public.pem
       - name: Encrypt results
         if: always()
-        run: bash scripts/encrypt_results.sh "${{ matrix.persona }}"
+        run: bash scripts/encrypt_results.sh "${{ matrix.run_id || matrix.persona }}"
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "results-${{ matrix.persona }}", path: results.enc/, retention-days: 14 }
+        with: { name: "results-${{ matrix.run_id || matrix.persona }}", path: results.enc/, retention-days: 14 }
+
+  # Suite runs: decrypt every job's results here (key from a secret), judge the checks and post the
+  # pass/fail report to Slack. The public log gets counts only; the report stays encrypted.
+  report:
+    needs: [plan, android, ios]
+    if: always() && inputs.suites != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "results-*", path: enc }
+      - name: Decrypt results
+        env: { RESULTS_PRIVATE_KEY: "${{ secrets.RESULTS_PRIVATE_KEY }}" }
+        run: bash pidiga/decrypt_run.sh enc run
+      - name: Report to Slack (counts only here)
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          APP_LABEL: ${{ inputs.app_ref != '' && format('pidiga-mobile {0}', inputs.app_ref) || 'prebuilt from the Mac' }}
+          TITLE: ${{ inputs.suites == 'nightly' && 'Nightly QA' || format('QA run - {0}', inputs.suites) }}
+        run: |
+          python3 scripts/summarize.py run > run/SUMMARY.md || true
+          python3 pidiga/report.py run | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Encrypt the report
+        if: always()
+        run: |
+          mkdir -p results && cp run/REPORT.md run/SUMMARY.md results/ 2>/dev/null || true
+          bash scripts/encrypt_results.sh report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: report, path: results.enc/, retention-days: 30 }

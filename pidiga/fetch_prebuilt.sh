@@ -6,8 +6,10 @@
 #   bash "$GITHUB_WORKSPACE/pidiga/fetch_prebuilt.sh" ios       -> prebuilt.app
 # Env: PREBUILT_DEPLOY_KEY (secret: private half of the read-only deploy key on the builds repo)
 #      PREBUILT_REF        (optional repo variable: branch to fetch, default "builds")
+#      APP_REF             (optional: build pidiga-mobile at this ref on the runner instead: cloud_build.sh)
 # Output goes to the encrypted build log only (the caller redirects it).
 set -euo pipefail
+if [ -n "${APP_REF:-}" ]; then exec bash "$(dirname "$0")/cloud_build.sh" "$1"; fi
 : "${PREBUILT_DEPLOY_KEY:?PREBUILT_DEPLOY_KEY secret is not set}"
 REPO=pidiga-hq/mobile-test-builds
 REF=${PREBUILT_REF:-builds}
