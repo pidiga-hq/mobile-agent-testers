@@ -120,7 +120,18 @@ def full(run):
                    missing=v.count("missing"), findings_total=sum(len(x["findings"]) for x in jobs),
                    cost_usd=round(sum(costs), 2) if costs else None,
                    report_md=text(Path(run) / "REPORT.md"), summary_md=text(Path(run) / "SUMMARY.md"))
-    return {"run": run_row, "jobs": jobs}, files
+    payload = {"run": run_row, "jobs": jobs}
+    mdir = Path(os.environ.get("MAP_DIR", ""))
+    if os.environ.get("MAP_DIR") and mdir.is_dir():
+        mf = sorted(p.relative_to(mdir).as_posix() for p in mdir.rglob("*") if p.is_file())[:600]
+        payload["map_files"] = mf
+        for rel in mf:
+            files[f"_map/{rel}"] = mdir / rel
+    return payload, files
+
+
+TYPES = {".png": "image/png", ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+         ".json": "application/json", "": "application/json"}   # api/run has no extension
 
 
 def main():
@@ -135,19 +146,43 @@ def main():
     res = call(payload)
     if not res:
         return 0
-    ups, sent = res.get("uploads") or {}, 0
-    for key, path in files.items():
+    ups, sent, map_sent = res.get("uploads") or {}, 0, 0
+    from concurrent.futures import ThreadPoolExecutor
+
+    def put(item):
+        key, path = item
         url = ups.get(key)
         if not url:
-            continue
-        req = urllib.request.Request(url, data=shrink(path.read_bytes()), method="PUT",
-                                     headers={"Content-Type": "image/png", "x-upsert": "true"})
-        try:
-            with urllib.request.urlopen(req, timeout=60):
+            return key, False
+        is_map = key.startswith("_map/")
+        body = path.read_bytes() if is_map else shrink(path.read_bytes())   # map PNGs are shrunk already
+        kind = TYPES.get(path.suffix.lower(), "application/octet-stream")
+        req = urllib.request.Request(url, data=body, method="PUT",
+                                     headers={"Content-Type": kind, "x-upsert": "true"})
+        for _ in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=60):
+                    return key, True
+            except Exception:  # noqa: BLE001
+                continue
+        return key, False
+
+    with ThreadPoolExecutor(8) as pool:
+        for key, ok in pool.map(put, files.items()):
+            if ok and key.startswith("_map/"):
+                map_sent += 1
+            elif ok:
                 sent += 1
-        except Exception:  # noqa: BLE001
-            pass
-    print(f"Dashboard: {len(payload['jobs'])} jobs, {sent}/{len(files)} screenshots sent")
+    shots = sum(1 for k in files if not k.startswith("_map/"))
+    print(f"Dashboard: {len(payload['jobs'])} jobs, {sent}/{shots} screenshots sent")
+    if payload.get("map_files"):
+        total = len(payload["map_files"])
+        if map_sent == total:
+            done = dict(run_fields(payload["run"]["status"]), map_ready=True)
+            done.pop("started_at", None)
+            print("Dashboard: app map ready" if call({"run": done}) else "Dashboard: app map not marked ready")
+        else:
+            print(f"Dashboard: app map incomplete ({map_sent}/{total} files), not marked ready")
     return 0
 
 
