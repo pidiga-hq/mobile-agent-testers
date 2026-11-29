@@ -118,8 +118,8 @@ jobs:
           [ "$KEY" != "$TEMPLATE_KEY" ] || [ "$GITHUB_REPOSITORY" = pierridotite/mobile-agent-testers ] || { echo "::error::results_public.pem is still the template's key: run ./setup.sh, which creates your key and commits it"; exit 1; }
       - id: m
         env:
-          A: ${{ inputs.android_personas }}
-          I: ${{ inputs.ios_personas }}
+          A: ${{ inputs.suites != '' && 'none' || inputs.android_personas }}   # suite runs: pidiga/suite_matrix.py
+          I: ${{ inputs.suites != '' && 'none' || inputs.ios_personas }}
           W: none
           U: ""
         run: |
