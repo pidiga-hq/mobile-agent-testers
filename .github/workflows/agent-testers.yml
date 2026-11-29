@@ -101,6 +101,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
+      plan_id: ${{ steps.f.outputs.plan_id }}
+      suite_versions: ${{ steps.f.outputs.suite_versions }}
       android: ${{ steps.s.outputs.android || steps.m.outputs.android }}
       ios: ${{ steps.s.outputs.ios || steps.m.outputs.ios }}
       web: ${{ steps.m.outputs.web }}
@@ -128,11 +130,19 @@ jobs:
             PERSONAS="$W" PLATFORM=web python3 scripts/matrix.py; } >> "$GITHUB_OUTPUT"
           case "$(printf '%s' "$W" | tr -d ' ,')" in ""|none) ;; *) case "$U" in https://*|http://*) ;; *) echo "::error::web_personas needs web_url (https://...)"; exit 1 ;; esac ;; esac
 
+      - id: f
+        name: Test suites from the QA test case manager
+        if: inputs.suites != ''
+        env:
+          SUITES: ${{ inputs.suites }}
+          QA_REPORT_URL: ${{ secrets.QA_REPORT_URL }}
+          QA_REPORT_TOKEN: ${{ secrets.QA_REPORT_TOKEN }}
+        run: python3 pidiga/fetch_suites.py
       - id: s
         name: Suite matrix (one test account per job)
         if: inputs.suites != ''
         env:
-          SUITES: ${{ inputs.suites }}
+          SUITES: ${{ steps.f.outputs.suites || inputs.suites }}
           ANDROID_PERSONAS: ${{ inputs.android_personas }}
           IOS_PERSONAS: ${{ inputs.ios_personas }}
         run: |
@@ -157,6 +167,8 @@ jobs:
           KIND: ${{ github.triggering_actor == 'github-actions[bot]' && 'nightly' || 'on_demand' }}
           SUITES: ${{ inputs.suites }}
           APP_REF: ${{ inputs.app_ref }}
+          PLAN_ID: ${{ steps.f.outputs.plan_id }}
+          SUITE_VERSIONS: ${{ steps.f.outputs.suite_versions }}
         run: python3 pidiga/ingest.py --status running
 
   build-android:
@@ -369,10 +381,17 @@ jobs:
           sudo iptables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
-      - name: Suite brief
+      - name: Suite brief (suite fetched from the test case manager, never uploaded - the repo is public)
         if: matrix.suite != ''
-        env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
-        run: python3 pidiga/suite_brief.py
+        env:
+          SUITE: ${{ matrix.suite }}
+          SLOT: ${{ matrix.slot }}
+          PLATFORM: ${{ matrix.api && 'android' || 'ios' }}
+          QA_REPORT_URL: ${{ secrets.QA_REPORT_URL }}
+          QA_REPORT_TOKEN: ${{ secrets.QA_REPORT_TOKEN }}
+        run: |
+          SUITES="$SUITE" GITHUB_OUTPUT=/dev/null python3 pidiga/fetch_suites.py
+          python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
         env:
           PRIVATE_BRIEF: ${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}
@@ -510,10 +529,17 @@ jobs:
           GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN || github.token }}
         run: bash scripts/bug_report.sh
 
-      - name: Suite brief
+      - name: Suite brief (suite fetched from the test case manager, never uploaded - the repo is public)
         if: matrix.suite != ''
-        env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
-        run: python3 pidiga/suite_brief.py
+        env:
+          SUITE: ${{ matrix.suite }}
+          SLOT: ${{ matrix.slot }}
+          PLATFORM: ${{ matrix.api && 'android' || 'ios' }}
+          QA_REPORT_URL: ${{ secrets.QA_REPORT_URL }}
+          QA_REPORT_TOKEN: ${{ secrets.QA_REPORT_TOKEN }}
+        run: |
+          SUITES="$SUITE" GITHUB_OUTPUT=/dev/null python3 pidiga/fetch_suites.py
+          python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
         env:
           PRIVATE_BRIEF: ${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}
@@ -660,6 +686,8 @@ jobs:
           KIND: ${{ github.triggering_actor == 'github-actions[bot]' && 'nightly' || 'on_demand' }}
           SUITES: ${{ inputs.suites }}
           APP_REF: ${{ inputs.app_ref }}
+          PLAN_ID: ${{ needs.plan.outputs.plan_id }}
+          SUITE_VERSIONS: ${{ needs.plan.outputs.suite_versions }}
           MATRIX_ANDROID: ${{ needs.plan.outputs.android }}
           MATRIX_IOS: ${{ needs.plan.outputs.ios }}
           MAP_DIR: map
