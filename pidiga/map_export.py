@@ -7,6 +7,7 @@ Usage: python3 pidiga/map_export.py <decrypted run dir> <out dir> [--title "Nigh
 Prints the number of files, nothing from inside them."""
 import argparse
 import json
+import re
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -46,6 +47,11 @@ def main():
         data.update({"run": a.title, "appName": "Pidiga seller app"})
         data.pop("demoNote", None)
         p.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    # The static export is built for the public demo: drop its "Run it on your app" link
+    html = out / "index.html"
+    page = html.read_text(encoding="utf-8")
+    page = re.sub(r'<a class="demo-note"[^>]*>.*?</a>', '<span id="demo-note" hidden></span>', page, flags=re.S)  # app.js looks it up
+    html.write_text(page, encoding="utf-8")
     for png in out.glob("screens/**/*.png"):
         shrink(png)
     files = [p for p in out.rglob("*") if p.is_file()]
