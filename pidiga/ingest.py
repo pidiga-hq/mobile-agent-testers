@@ -23,6 +23,8 @@ def now():
 
 
 def call(payload):
+    # The backend updates only the keys sent and a null clears a stored value: drop empty ones
+    payload = dict(payload, run={k: v for k, v in payload["run"].items() if v is not None})
     url, token = os.environ.get("QA_REPORT_URL", ""), os.environ.get("QA_REPORT_TOKEN", "")
     if not url.startswith("https://") or not token:
         print("No QA_REPORT_URL / QA_REPORT_TOKEN: dashboard not updated")
