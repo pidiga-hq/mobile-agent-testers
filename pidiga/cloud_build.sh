@@ -29,7 +29,11 @@ CI=1 npx expo prebuild --clean --no-install --platform "$PLATFORM"
 mkdir -p "$WORK/scan"
 if [ "$PLATFORM" = android ]; then
   # release, debug-signed by the Expo template; x86_64 only: the emulators are x86_64 (4x faster)
-  (cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64)
+  # Gradle's template heap ran out of Metaspace in release lint and then hung until the job limit:
+  # more memory, no release lint (not useful for a test build), and a hard stop well before the limit
+  (cd android && timeout 70m ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64 \
+    -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=2g -XX:+HeapDumpOnOutOfMemoryError" \
+    -Pkotlin.daemon.jvmargs=-Xmx3g -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease)
   cp android/app/build/outputs/apk/release/app-release.apk "$WS/prebuilt.apk"
   unzip -qo "$WS/prebuilt.apk" 'assets/*' -d "$WORK/scan/android"
 else
