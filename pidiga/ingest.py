@@ -43,7 +43,11 @@ def call(payload):
 
 def run_fields(status):
     ref = os.environ.get("APP_REF") or None
-    return {"gh_run_id": int(os.environ["GH_RUN_ID"]), "kind": os.environ.get("KIND", "on_demand"),
+    try:
+        versions = json.loads(os.environ.get("SUITE_VERSIONS") or "{}") or None
+    except ValueError:
+        versions = None
+    return {"plan_id": os.environ.get("PLAN_ID") or None, "suite_versions": versions,"gh_run_id": int(os.environ["GH_RUN_ID"]), "kind": os.environ.get("KIND", "on_demand"),
             "suites": os.environ.get("SUITES", ""), "app_ref": ref,
             "app_commit": os.environ.get("APP_COMMIT") or None, "status": status,
             "started_at": os.environ.get("STARTED_AT") or None, "run_url": os.environ.get("RUN_URL")}
@@ -99,6 +103,7 @@ def full(run):
             "run_key": key, "suite": j["suite"], "platform": j["platform"], "persona": j["persona"],
             "device": m.get("device") or m.get("simulator"), "locale": m.get("locale"),
             "slot": int(m["slot"]) if str(m.get("slot", "")).isdigit() else None,
+            "suite_version": int(m["suite_version"]) if str(m.get("suite_version", "")).isdigit() else None,
             "verdict": report.verdict(j),
             "checks_passed": sum(1 for c in cs if str(c.get("result", "")).lower() == "pass"),
             "checks_total": len(cs),

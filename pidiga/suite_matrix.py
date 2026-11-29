@@ -87,7 +87,8 @@ def main():
                 raise SystemExit(f"More than {POOL} jobs: pick fewer suites or one platform")
             choice = pool[platform][(len(rows[platform])) % len(pool[platform])]
             row = dict(choice, suite=sid, start=m["start"], slot=f"{n:02d}",
-                       run_id=f"{sid}-{platform}-{choice['persona']}", model=m.get("model", ""))
+                       run_id=f"{sid}-{platform}-{choice['persona']}", model=m.get("model", ""),
+                       suite_version=m.get("version", ""))
             rows[platform].append(row)
             slots.append({"slot": n, "state": m["start"]})
     for platform, r in rows.items():

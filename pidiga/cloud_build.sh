@@ -23,6 +23,9 @@ echo "pidiga-mobile $APP_REF @ $(git rev-parse --short HEAD)"
 # Client-side values only: EXPO_PUBLIC_* are inlined into the JS bundle, as in the store app
 printf '%s\n' "$MOBILE_ENV" | grep -E '^EXPO_PUBLIC_[A-Z0-9_]+=' > .env.local
 printf 'EXPO_PUBLIC_QA_LOGIN_EMAIL=%s\n' "$QA_LOGIN_EMAILS" >> .env.local
+# Also export them: dotenv never overrides a variable that already exists (even empty), and the iOS
+# bundle phase ran without EXPO_PUBLIC_SUPABASE_ANON_KEY ("supabaseKey is required" at launch)
+set -a; . ./.env.local; set +a
 umask 022
 npm ci --no-audit --no-fund
 CI=1 npx expo prebuild --clean --no-install --platform "$PLATFORM"
