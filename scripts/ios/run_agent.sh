@@ -57,4 +57,8 @@ if [ -n "$REC" ]; then
   for _ in $(seq 1 30); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
   cat "$RUNNER_TEMP/rec.log"; ls -l "results/$PERSONA/video"
 fi
+# Crash reports of the app (encrypted with the results): a launch crash leaves nothing else
+mkdir -p "results/$PERSONA/crash"
+find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -name '*.ips' -newer "results/$PERSONA" -exec cp {} "results/$PERSONA/crash/" \; 2>/dev/null || true
+rmdir "results/$PERSONA/crash" 2>/dev/null || true
 echo "Agent finished (exit $CODE), $(ls "results/$PERSONA" | wc -l) files"
