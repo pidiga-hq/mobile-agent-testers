@@ -662,8 +662,11 @@ jobs:
           APP_REF: ${{ inputs.app_ref }}
           MATRIX_ANDROID: ${{ needs.plan.outputs.android }}
           MATRIX_IOS: ${{ needs.plan.outputs.ios }}
+          MAP_DIR: map
+          MAP_TITLE: ${{ github.triggering_actor == 'github-actions[bot]' && 'Nightly QA' || format('QA run - {0}', inputs.suites) }}
         run: |
           pip install -q pillow >/dev/null 2>&1 || true
+          python3 pidiga/map_export.py run map --title "$MAP_TITLE" || echo "No app map"
           python3 pidiga/ingest.py run
       - name: Encrypt the report
         if: always()
