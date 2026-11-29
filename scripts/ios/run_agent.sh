@@ -33,7 +33,10 @@ BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2
 if [ -n "$BID" ] && [ "$BID" != "$APP_ID" ]; then echo "Bundle id read from the app (differs from app_id)"; APP_ID=$BID; fi
 export APP_ID
 case "$APP_ID" in ""|*[!A-Za-z0-9._-]*) echo "::error::invalid bundle id from the app or app_id: refusing to launch it"; exit 1 ;; esac
-xcrun simctl launch "$UDID" "$APP_ID" >/dev/null; sleep 8   # prints the bundle id: keep it out of the public log
+touch "$RUNNER_TEMP/started"; mkdir -p "results/$PERSONA/crash"
+# First launch with the app's console kept (encrypted with the results): a launch crash shows why
+timeout 25 xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" > "results/$PERSONA/crash/launch-console.txt" 2>&1 || true
+xcrun simctl launch "$UDID" "$APP_ID" >/dev/null 2>&1; sleep 8   # prints the bundle id: keep it out of the public log
 # First capture stores the screen width in points for gesture.sh
 python3 scripts/ios/screen.py "$RUNNER_TEMP/warmup" 00 >/dev/null 2>&1 || true
 # Optional screen recording, kept in results/ (encrypted like the rest)
@@ -58,7 +61,6 @@ if [ -n "$REC" ]; then
   cat "$RUNNER_TEMP/rec.log"; ls -l "results/$PERSONA/video"
 fi
 # Crash reports of the app (encrypted with the results): a launch crash leaves nothing else
-mkdir -p "results/$PERSONA/crash"
-find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -name '*.ips' -newer "results/$PERSONA" -exec cp {} "results/$PERSONA/crash/" \; 2>/dev/null || true
-rmdir "results/$PERSONA/crash" 2>/dev/null || true
+find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -name '*.ips' -newer "$RUNNER_TEMP/started" -exec cp {} "results/$PERSONA/crash/" \; 2>/dev/null || true
+ls "results/$PERSONA/crash" | grep -q . || rmdir "results/$PERSONA/crash" 2>/dev/null || true
 echo "Agent finished (exit $CODE), $(ls "results/$PERSONA" | wc -l) files"
