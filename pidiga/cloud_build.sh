@@ -26,6 +26,15 @@ printf 'EXPO_PUBLIC_QA_LOGIN_EMAIL=%s\n' "$QA_LOGIN_EMAILS" >> .env.local
 umask 022
 npm ci --no-audit --no-fund
 CI=1 npx expo prebuild --clean --no-install --platform "$PLATFORM"
+# Test builds run the JS they were built with: no over-the-air update download at launch
+# (a store-channel update for the same runtime would replace the branch under test)
+if [ "$PLATFORM" = ios ]; then
+  /usr/libexec/PlistBuddy -c 'Set :EXUpdatesEnabled false' ios/*/Supporting/Expo.plist 2>/dev/null \
+    || /usr/libexec/PlistBuddy -c 'Add :EXUpdatesEnabled bool false' ios/*/Supporting/Expo.plist
+else
+  sed -i.bak 's#android:name="expo.modules.updates.ENABLED" android:value="true"#android:name="expo.modules.updates.ENABLED" android:value="false"#' android/app/src/main/AndroidManifest.xml
+  grep -q 'expo.modules.updates.ENABLED" android:value="false"' android/app/src/main/AndroidManifest.xml || echo "note: updates flag not found in AndroidManifest"
+fi
 mkdir -p "$WORK/scan"
 if [ "$PLATFORM" = android ]; then
   # release, debug-signed by the Expo template; x86_64 only: the emulators are x86_64 (4x faster)

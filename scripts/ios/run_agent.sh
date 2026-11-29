@@ -35,7 +35,7 @@ export APP_ID
 case "$APP_ID" in ""|*[!A-Za-z0-9._-]*) echo "::error::invalid bundle id from the app or app_id: refusing to launch it"; exit 1 ;; esac
 touch "$RUNNER_TEMP/started"; mkdir -p "results/$PERSONA/crash"
 # First launch with the app's console kept (encrypted with the results): a launch crash shows why
-timeout 25 xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" > "results/$PERSONA/crash/launch-console.txt" 2>&1 || true
+( xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" > "results/$PERSONA/crash/launch-console.txt" 2>&1 & P=$!; sleep 25; kill "$P" 2>/dev/null ) || true   # macOS has no timeout(1)
 xcrun simctl launch "$UDID" "$APP_ID" >/dev/null 2>&1; sleep 8   # prints the bundle id: keep it out of the public log
 # First capture stores the screen width in points for gesture.sh
 python3 scripts/ios/screen.py "$RUNNER_TEMP/warmup" 00 >/dev/null 2>&1 || true
