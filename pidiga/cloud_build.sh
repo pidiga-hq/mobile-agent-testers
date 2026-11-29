@@ -28,7 +28,8 @@ npm ci --no-audit --no-fund
 CI=1 npx expo prebuild --clean --no-install --platform "$PLATFORM"
 mkdir -p "$WORK/scan"
 if [ "$PLATFORM" = android ]; then
-  (cd android && ./gradlew assembleRelease --no-daemon)   # release, debug-signed by the Expo template
+  # release, debug-signed by the Expo template; x86_64 only: the emulators are x86_64 (4x faster)
+  (cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64)
   cp android/app/build/outputs/apk/release/app-release.apk "$WS/prebuilt.apk"
   unzip -qo "$WS/prebuilt.apk" 'assets/*' -d "$WORK/scan/android"
 else
