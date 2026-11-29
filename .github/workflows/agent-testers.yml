@@ -221,7 +221,8 @@ jobs:
   build-ios:
     needs: plan
     if: needs.plan.outputs.ios != '[]'
-    runs-on: macos-15
+    # Cloud build of pidiga-mobile needs Xcode 27 (Expo's JSI module fails on macos-15's Xcode 26.3)
+    runs-on: ${{ inputs.app_ref != '' && 'xcode-27' || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
