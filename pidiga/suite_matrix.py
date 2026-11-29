@@ -2,7 +2,7 @@
 Env: SUITES   comma-separated suite ids from suites/*.md, "nightly" = every suite with nightly: true,
               "all" = every suite. Unknown ids fail.
      ANDROID_PERSONAS / IOS_PERSONAS  personas to rotate through (comma-separated ids from
-              personas.json; empty = the pidiga personas, tag "pidiga")
+              personas.json; empty or "pidiga" = the personas tagged pidiga)
      PLATFORMS optional filter: android, ios or android,ios
 Prints android=<json>, ios=<json> and slots=<json> lines for $GITHUB_OUTPUT.
 Each row is the scripts/matrix.py row of its persona plus suite, start, slot, run_id, model."""
@@ -69,7 +69,7 @@ def main():
     pool = {}
     for platform in rows:
         given = [p.strip() for p in os.environ.get(f"{platform.upper()}_PERSONAS", "").split(",")
-                 if p.strip() and p.strip() != "none"]
+                 if p.strip() and p.strip() not in ("none", "pidiga")]   # "pidiga" = the pidiga-tagged personas
         ids = given or [p["id"] for p in personas
                         if p.get("platform") == platform and "pidiga" in p.get("tags", [])]
         if not ids:
