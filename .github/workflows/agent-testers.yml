@@ -361,9 +361,12 @@ jobs:
         env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
         run: python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
-        env: { PRIVATE_BRIEF: "${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}" }
+        env:
+          PRIVATE_BRIEF: ${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}
+          POOL_PASSWORD: ${{ matrix.suite != '' && secrets.POOL_PASSWORD || '' }}
         run: |
           if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No private brief secret"; fi
+          if [ -n "$POOL_PASSWORD" ]; then printf '\nThe test password (every slot): %s\n' "$POOL_PASSWORD" >> briefs/private.md; fi
       - name: Emulator + agent
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -499,9 +502,12 @@ jobs:
         env: { SUITE: "${{ matrix.suite }}", SLOT: "${{ matrix.slot }}", PLATFORM: "${{ matrix.api && 'android' || 'ios' }}" }
         run: python3 pidiga/suite_brief.py
       - name: Private brief (test login, from secret, never printed)
-        env: { PRIVATE_BRIEF: "${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}" }
+        env:
+          PRIVATE_BRIEF: ${{ matrix.suite != '' && secrets.POOL_BRIEF || secrets.PRIVATE_BRIEF }}
+          POOL_PASSWORD: ${{ matrix.suite != '' && secrets.POOL_PASSWORD || '' }}
         run: |
           if [ -n "$PRIVATE_BRIEF" ]; then umask 077; printf '%s\n' "$PRIVATE_BRIEF" > briefs/private.md; echo "Private brief written"; else echo "No private brief secret"; fi
+          if [ -n "$POOL_PASSWORD" ]; then printf '\nThe test password (every slot): %s\n' "$POOL_PASSWORD" >> briefs/private.md; fi
       - name: Agent
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
